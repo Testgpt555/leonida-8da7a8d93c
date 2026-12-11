@@ -1,37 +1,20 @@
-/* Offline cache for the Leonida map: the page, and every detail tile. */
-const CACHE = 'leonida-map-v2';
+/* Offline cache for the Leonida map.
+   The install step only caches the shell: a long install gets killed, so the
+   detail tiles are warmed from the page instead (see the tail script), which
+   resumes where it left off on every visit. */
+const CACHE = 'leonida-map-v3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest',
                 './icon-192.png', './icon-512.png', './icon.svg'];
 
-/* Tiles are cached in batches so one missing file cannot fail the install. */
-async function precacheTiles() {
-  let list = [];
-  try {
-    const response = await fetch('./tiles/manifest.json');
-    if (response.ok) list = await response.json();
-  } catch (e) { return; }
-  const cache = await caches.open(CACHE);
-  const BATCH = 40;
-  for (let i = 0; i < list.length; i += BATCH) {
-    await Promise.allSettled(
-      list.slice(i, i + BATCH).map(url => cache.add(url))
-    );
-  }
-}
-
 self.addEventListener('install', event => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    await cache.addAll(ASSETS);
-    await precacheTiles();
-    await self.skipWaiting();
-  })());
+  event.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(
+        keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

@@ -1155,7 +1155,32 @@ if (deepLink) setTimeout(() => openById(deepLink), 50);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
+    warmTiles();
   });
+}
+
+/* Fill the offline cache with the detail tiles, a few at a time. Resumable:
+   anything already cached is skipped, so an interrupted run continues later. */
+async function warmTiles() {
+  if (!('caches' in window)) return;
+  let list;
+  try {
+    const response = await fetch('./tiles/manifest.json', { cache: 'no-store' });
+    if (!response.ok) return;
+    list = await response.json();
+  } catch (e) { return; }
+  if (!navigator.onLine) return;
+  let cache;
+  try { cache = await caches.open('leonida-map-v3'); } catch (e) { return; }
+  const BATCH = 4;
+  for (let i = 0; i < list.length; i += BATCH) {
+    if (!navigator.onLine) return;
+    await Promise.allSettled(list.slice(i, i + BATCH).map(async url => {
+      if (await cache.match(url)) return;
+      try { await cache.add(url); } catch (e) { /* skip a bad tile */ }
+    }));
+    await new Promise(r => setTimeout(r, 120));
+  }
 }
 </script>
 </body>
