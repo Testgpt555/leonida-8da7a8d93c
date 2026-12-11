@@ -363,37 +363,45 @@ world.appendChild(img);
 
 const toPx = (wx, wy) => [(wx - G.x0) * G.scale, (G.y1 - wy) * G.scale];
 
-let zoom = 0.25, panX = 0, panY = 0, minZoom = 0.05, maxZoom = 3;
+let zoom = 0.25, panX = 0, panY = 0, minZoom = 0.05, maxZoom = 6;
 
-/* Zoomed-in detail comes from a locally copied tile pyramid (gtadb tiles, CC BY 4.0).
-   Below the threshold the raster is sharp enough and we draw nothing. */
+/* Zoomed-in detail comes from locally copied tile pyramids (gtadb tiles, CC BY 4.0):
+   zoom 5 up to the raster's limit, zoom 6 above it. Below 1x the raster is enough. */
 const tileLayer = document.getElementById('tiles');
-const TILE_ZOOM = 5;
-const TILE_UNITS = 256;                 // 32768 / (4 * 2^5)
+const TILE_LEVELS = [
+  { z: 5, units: 256 },     // 1 px per in-game metre
+  { z: 6, units: 128 },     // 2 px per metre
+];
 const TILE_MIN_SCREEN_ZOOM = 1.0;
+const TILE_SWITCH_ZOOM = 1.8;   // above this, use the finer pyramid
 const tileEls = new Map();
 let tileGrid = '';
+
+function tileLevel() {
+  return zoom >= TILE_SWITCH_ZOOM ? TILE_LEVELS[1] : TILE_LEVELS[0];
+}
 
 function updateTiles() {
   if (zoom < TILE_MIN_SCREEN_ZOOM) {
     if (tileGrid) { tileLayer.replaceChildren(); tileEls.clear(); tileGrid = ''; }
     return;
   }
-  const size = TILE_UNITS * G.scale;                 // tile size in image px
+  const level = tileLevel();
+  const size = level.units * G.scale;                 // tile size in image px
+  const perSide = 32768 / level.units;
   const r = mapEl.getBoundingClientRect();
   const wx0 = G.x0 + (-panX) / zoom / G.scale;
   const wx1 = G.x0 + (r.width - panX) / zoom / G.scale;
   const wy1 = G.y1 - (-panY) / zoom / G.scale;
   const wy0 = G.y1 - (r.height - panY) / zoom / G.scale;
-  const tx0 = Math.max(0, Math.floor((wx0 + 16384) / TILE_UNITS));
-  const tx1 = Math.min(127, Math.floor((wx1 + 16384) / TILE_UNITS));
-  const ty0 = Math.max(0, Math.floor((16384 - wy1) / TILE_UNITS));
-  const ty1 = Math.min(127, Math.floor((16384 - wy0) / TILE_UNITS));
-  if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 80) return;   // safety valve
+  const tx0 = Math.max(0, Math.floor((wx0 + 16384) / level.units));
+  const tx1 = Math.min(perSide - 1, Math.floor((wx1 + 16384) / level.units));
+  const ty0 = Math.max(0, Math.floor((16384 - wy1) / level.units));
+  const ty1 = Math.min(perSide - 1, Math.floor((16384 - wy0) / level.units));
+  if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 90) return;   // safety valve
 
-  if (tileGrid !== String(TILE_ZOOM)) {
-    tileLayer.replaceChildren(); tileEls.clear(); tileGrid = String(TILE_ZOOM);
-  }
+  const key = String(level.z);
+  if (key !== tileGrid) { tileLayer.replaceChildren(); tileEls.clear(); tileGrid = key; }
   const wanted = new Set();
   for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
@@ -403,9 +411,9 @@ function updateTiles() {
       const el = document.createElement('div');
       el.className = 'tile';
       el.style.width = el.style.height = size + 'px';
-      el.style.left = ((tx * TILE_UNITS - 16384 - G.x0) * G.scale) + 'px';
-      el.style.top = ((G.y1 - (16384 - ty * TILE_UNITS)) * G.scale) + 'px';
-      el.style.backgroundImage = `url("./tiles/${TILE_ZOOM}/${TILE_ZOOM},${ty},${tx}.jpg")`;
+      el.style.left = ((tx * level.units - 16384 - G.x0) * G.scale) + 'px';
+      el.style.top = ((G.y1 - (16384 - ty * level.units)) * G.scale) + 'px';
+      el.style.backgroundImage = `url("./tiles/${level.z}/${level.z},${ty},${tx}.jpg")`;
       tileLayer.appendChild(el);
       tileEls.set(id, el);
     }
