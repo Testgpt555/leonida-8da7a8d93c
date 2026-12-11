@@ -1172,14 +1172,14 @@ async function warmTiles() {
   if (!navigator.onLine) return;
   let cache;
   try { cache = await caches.open('leonida-map-v3'); } catch (e) { return; }
-  const BATCH = 4;
+  const BATCH = 8;
   for (let i = 0; i < list.length; i += BATCH) {
     if (!navigator.onLine) return;
     await Promise.allSettled(list.slice(i, i + BATCH).map(async url => {
       if (await cache.match(url)) return;
       try { await cache.add(url); } catch (e) { /* skip a bad tile */ }
     }));
-    await new Promise(r => setTimeout(r, 120));
+    await new Promise(r => setTimeout(r, 90));
   }
 }
 </script>
