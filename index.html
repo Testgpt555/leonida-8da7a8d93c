@@ -88,6 +88,18 @@
   .maptag a{color:var(--accent2)}
 
   /* ---------- layers ---------- */
+  #btn3d{position:absolute; right:14px; bottom:132px; z-index:22; background:#101820e6;
+    border:1px solid var(--line); color:var(--fg); font:inherit; font-size:12px;
+    padding:7px 11px; border-radius:8px; cursor:pointer}
+  #btn3d:hover{background:var(--bg3)}
+  .pane3d{position:absolute; inset:0; z-index:28; background:#0b1016}
+  .pane3d iframe{width:100%; height:100%; border:0; display:block}
+  .pane3dbar{position:absolute; left:0; right:0; bottom:0; display:flex; gap:10px;
+    align-items:center; justify-content:space-between; padding:8px 12px;
+    background:#0b1016e6; border-top:1px solid var(--line); font-size:11.5px; color:#9aa7b4}
+  .pane3dbar a{color:var(--accent2)}
+  .pane3dbar button{background:#16202b; border:1px solid var(--line); color:var(--fg);
+    font:inherit; font-size:12px; padding:6px 14px; border-radius:8px; cursor:pointer}
   #layerBtn{position:absolute; left:12px; top:12px; z-index:22; display:none;
     background:#0b1620f2; border:1px solid #24414f; color:var(--fg); font:inherit;
     font-size:12px; padding:6px 12px; border-radius:8px; cursor:pointer}
@@ -231,6 +243,15 @@
     <div id="pins"></div>
     <button id="layerBtn" aria-expanded="true" aria-controls="layers">Layers</button>
     <div id="layers"></div>
+    <button id="btn3d" class="maptoggle" title="Their 3D map, embedded">3D view</button>
+    <div id="pane3d" class="pane3d" hidden>
+      <iframe id="frame3d" title="3D map of Leonida (leonida.gtadb.org)" loading="lazy"></iframe>
+      <div class="pane3dbar">
+        <span>3D map by <a href="https://leonida.gtadb.org" target="_blank" rel="noopener">leonida.gtadb.org</a>
+          — loads from their server, needs a connection</span>
+        <button id="close3d" aria-label="Close 3D view">Close</button>
+      </div>
+    </div>
     <div id="zoomctl">
       <button id="zin" aria-label="Zoom in">+</button>
       <button id="zout" aria-label="Zoom out">−</button>
@@ -309,6 +330,25 @@ function setLayers(open) {
   layerBtn.setAttribute('aria-expanded', String(open));
 }
 if (layerBtn) layerBtn.addEventListener('click', () => setLayers(layerBox.classList.contains('hidden')));
+
+/* Their 3D map is a WebGL app with streamed geometry: it can be shown, but not
+   baked into this offline file. Embedded rather than linked so you stay here. */
+const pane3d = document.getElementById('pane3d');
+const frame3d = document.getElementById('frame3d');
+const btn3d = document.getElementById('btn3d');
+function set3d(open) {
+  if (open && navigator.onLine === false) {
+    alert('The 3D map streams from leonida.gtadb.org, so it needs a connection. '
+      + 'The rest of this map keeps working offline.');
+    return;
+  }
+  pane3d.hidden = !open;
+  btn3d.setAttribute('aria-expanded', String(open));
+  if (open && !frame3d.src) frame3d.src = 'https://leonida.gtadb.org/';
+  if (!open) { frame3d.src = ''; }   /* stop it rendering in the background */
+}
+btn3d.addEventListener('click', () => set3d(pane3d.hidden));
+document.getElementById('close3d').addEventListener('click', () => set3d(false));
 setLayers(!window.matchMedia('(max-width: 900px)').matches);
 const world = document.getElementById('world');
 const pinLayer = document.getElementById('pins');
