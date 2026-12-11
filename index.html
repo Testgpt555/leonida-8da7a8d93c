@@ -102,6 +102,14 @@
   .pane3dbar a{color:var(--accent2)}
   .pane3dbar button{background:#16202b; border:1px solid var(--line); color:var(--fg);
     font:inherit; font-size:12px; padding:6px 14px; border-radius:8px; cursor:pointer}
+  #reopen{position:absolute; left:12px; bottom:14px; z-index:22; background:#101820e6;
+    border:1px solid var(--line); color:var(--fg); font:inherit; font-size:12px;
+    padding:7px 12px; border-radius:8px; cursor:pointer}
+  aside.closed{display:none}
+  .closex{position:absolute; right:14px; top:10px; width:30px; height:30px; border-radius:8px;
+    background:none; border:1px solid var(--line); color:var(--dim); font-size:16px;
+    line-height:1; cursor:pointer}
+  .closex:hover{color:var(--fg); border-color:#3c4d60}
   #layerBtn{position:absolute; left:12px; top:12px; z-index:22; display:none;
     background:#0b1620f2; border:1px solid #24414f; color:var(--fg); font:inherit;
     font-size:12px; padding:6px 12px; border-radius:8px; cursor:pointer}
@@ -243,6 +251,7 @@
   <div id="map" role="application" aria-label="Interactive map of Leonida">
     <div id="world"><div id="tiles"></div></div>
     <div id="pins"></div>
+    <button id="reopen" hidden>Browse panel</button>
     <button id="layerBtn" aria-expanded="true" aria-controls="layers">Layers</button>
     <div id="layers"></div>
     <button id="btn3d" class="maptoggle" title="Their 3D map, embedded">3D view</button>
@@ -332,6 +341,21 @@ function setLayers(open) {
   layerBtn.setAttribute('aria-expanded', String(open));
 }
 if (layerBtn) layerBtn.addEventListener('click', () => setLayers(layerBox.classList.contains('hidden')));
+
+/* Close the side panel entirely (on a phone it covered the map) and reopen it. */
+const aside = document.querySelector('aside');
+const reopenBtn = document.getElementById('reopen');
+function closePanel() {
+  aside.classList.add('closed');
+  reopenBtn.hidden = false;
+  draw();
+}
+function openPanel() {
+  aside.classList.remove('closed');
+  reopenBtn.hidden = true;
+  draw();
+}
+if (reopenBtn) reopenBtn.addEventListener('click', openPanel);
 
 /* Their 3D map is a WebGL app with streamed geometry: it can be shown, but not
    baked into this offline file. Embedded rather than linked so you stay here. */
@@ -578,6 +602,7 @@ mapEl.addEventListener('wheel', ev => {
 }, {passive:false});
 
 let drag = null;
+let dragStart = null;
 let pinch = null;
 const pointers = new Map();
 
@@ -618,20 +643,34 @@ mapEl.addEventListener('pointerdown', ev => {
   }
   if (pointers.size > 2) return;
   drag = {x: ev.clientX, y: ev.clientY, px: panX, py: panY};
+  dragStart = { panX, panY };
   mapEl.classList.add('dragging');
 });
 mapEl.addEventListener('pointermove', ev => {
   if (!pointers.has(ev.pointerId)) return;
   pointers.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
-  if (pinch && pointers.size >= 2) { pinchMove(); return; }
+  if (pinch && pointers.size >= 2) {
+    pinLayer.style.opacity = '0.15';   /* positions are stale mid-pinch */
+    pinchMove();
+    return;
+  }
   if (!drag) return;
   panX = drag.px + (ev.clientX - drag.x);
   panY = drag.py + (ev.clientY - drag.y);
-  apply(); scheduleDraw();
+  apply();
+  /* Follow the map with a transform: rebuilding the pin layer every frame made
+     the pins flicker on a phone. Re-clustering happens once, on release. */
+  if (dragStart) {
+    pinLayer.style.transform =
+      `translate(${panX - dragStart.panX}px, ${panY - dragStart.panY}px)`;
+  }
 });
 function endPointer(ev) {
   pointers.delete(ev.pointerId);
   if (pointers.size < 2) pinch = null;
+  pinLayer.style.opacity = '';
+  pinLayer.style.transform = '';
+  dragStart = null;
   /* Only redraw when something actually moved. Redrawing on every pointerup
      rebuilds the pin buttons and destroys the target before the browser can
      synthesise the click event, which silently swallowed every pin click. */
@@ -643,8 +682,11 @@ function endPointer(ev) {
 mapEl.addEventListener('pointerup', endPointer);
 mapEl.addEventListener('pointercancel', ev => {
   pointers.delete(ev.pointerId);
-  pinch = null; drag = null;
+  pinch = null; drag = null; dragStart = null;
+  pinLayer.style.opacity = '';
+  pinLayer.style.transform = '';
   mapEl.classList.remove('dragging');
+  draw();
 });
 mapEl.addEventListener('dblclick', ev => {
   const r = mapEl.getBoundingClientRect();
@@ -869,6 +911,7 @@ function openMarker(id) {
        <p>${moneyMentions(m.notes).map(esc).join('<br>')}</p></div>`
     : '';
   panel.innerHTML = `<div class="detail">
+      <button class="closex" id="closeBtn" aria-label="Close this entry">×</button>
       <button class="back" id="backBtn">← back</button>
       <h3>${esc(m.name)}</h3>
       <div class="sub">${esc(catLabel(m.category))}${m.district
@@ -909,6 +952,12 @@ function openMarker(id) {
       <div class="foot">Text is quoted from the source above. No strategy has been added
         beyond what it states.</div>
     </div>`;
+  const closeBtn = panel.querySelector('#closeBtn');
+  if (closeBtn) closeBtn.addEventListener('click', () => {
+    selectedId = null;
+    hideTip();
+    closePanel();
+  });
   panel.querySelector('#backBtn').onclick = () => {
     if (q.value.trim()) renderSearch(q.value.trim().toLowerCase()); else renderBrowse();
   };
