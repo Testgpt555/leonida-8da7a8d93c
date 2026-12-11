@@ -344,8 +344,10 @@ function set3d(open) {
   }
   pane3d.hidden = !open;
   btn3d.setAttribute('aria-expanded', String(open));
-  if (open && !frame3d.src) frame3d.src = 'https://leonida.gtadb.org/';
-  if (!open) { frame3d.src = ''; }   /* stop it rendering in the background */
+  if (open && !frame3d.getAttribute('src')) frame3d.src = 'https://leonida.gtadb.org/';
+  /* removeAttribute, not src="": setting an empty src points the frame at this
+     page and quietly loads a second copy of the map */
+  if (!open) frame3d.removeAttribute('src');
 }
 btn3d.addEventListener('click', () => set3d(pane3d.hidden));
 document.getElementById('close3d').addEventListener('click', () => set3d(false));
@@ -358,6 +360,7 @@ img.width = G.width; img.height = G.height; img.draggable = false;
 world.appendChild(img);
 
 const toPx = (wx, wy) => [(wx - G.x0) * G.scale, (G.y1 - wy) * G.scale];
+
 let zoom = 0.25, panX = 0, panY = 0, minZoom = 0.05, maxZoom = 3;
 
 function apply() {
